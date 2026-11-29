@@ -34,6 +34,15 @@ export function getLayerChangeLength({
 }: { fromLayer: LayerRef; toLayer: LayerRef } & LayerChangeBoard):
   | number
   | null {
+  const fromInBoard =
+    (pcbStackup !== null &&
+      getCopperLayerIndex({ pcbStackup, layer: fromLayer }) >= 0) ||
+    getCopperLayerPosition({ layer: fromLayer, copperLayerCount }) !== null
+  const toInBoard =
+    (pcbStackup !== null &&
+      getCopperLayerIndex({ pcbStackup, layer: toLayer }) >= 0) ||
+    getCopperLayerPosition({ layer: toLayer, copperLayerCount }) !== null
+  if (!fromInBoard || !toInBoard) return null
   if (fromLayer === toLayer) return 0
   if (pcbStackup === null) {
     return getEvenLayerChangeLength({
@@ -92,6 +101,7 @@ function getEvenLayerChangeLength({
     copperLayerCount,
   })
   if (fromPosition === null || toPosition === null) return null
+  if (fromPosition === toPosition || copperLayerCount <= 1) return 0
   return (
     (boardThickness * Math.abs(fromPosition - toPosition)) /
     (copperLayerCount - 1)
@@ -101,8 +111,8 @@ function getEvenLayerChangeLength({
 /**
  * A copper layer's position from the top: 0 for top, k for innerk, and one
  * less than the layer count for bottom. Null when the board has no such
- * layer: an inner layer past its count, or any layer of a board with fewer
- * than two.
+ * layer: bottom on a 1-layer board, an inner layer past its count, or any
+ * layer on a board with fewer than one copper layer.
  */
 function getCopperLayerPosition({
   layer,
@@ -111,12 +121,20 @@ function getCopperLayerPosition({
   layer: LayerRef
   copperLayerCount: number
 }): number | null {
-  if (copperLayerCount < 2) return null
+  if (copperLayerCount < 1) return null
   if (layer === "top") return 0
+  if (copperLayerCount < 2) return null
   const bottomPosition = copperLayerCount - 1
   if (layer === "bottom") return bottomPosition
+  if (!layer.startsWith(INNER_LAYER_PREFIX)) return null
   const innerPosition = Number(layer.slice(INNER_LAYER_PREFIX.length))
-  if (innerPosition >= bottomPosition) return null
+  if (
+    !Number.isInteger(innerPosition) ||
+    innerPosition < 1 ||
+    innerPosition >= bottomPosition
+  ) {
+    return null
+  }
   return innerPosition
 }
 
