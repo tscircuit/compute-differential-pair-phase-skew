@@ -90,18 +90,25 @@ function getTraceWalkFromVertices({
   let distance = 0
   let pendingLayerChangeLengthMm = 0
   let layer: LayerRef | undefined
+  let previousWidth: number | undefined
   for (const [index, to] of vertices.entries()) {
     const from = vertices[index - 1]
     const arrivingLayer =
       layer ?? getFirstArrivingLayer({ first: to, next: vertices[index + 1] })
     if (!to.layers.includes(arrivingLayer)) return null
     if (from !== undefined) {
+      if (from.width !== undefined) previousWidth = from.width
       const length = Math.hypot(
         to.point.x - from.point.x,
         to.point.y - from.point.y,
       )
       if (length > 0) {
-        const width = from.width ?? to.width ?? steps[steps.length - 1]?.width
+        const width =
+          from.width ??
+          to.width ??
+          previousWidth ??
+          vertices.slice(index + 1).find((vertex) => vertex.width !== undefined)
+            ?.width
         if (width === undefined) return null
         steps.push({
           start: from.point,
