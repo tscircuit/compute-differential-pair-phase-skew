@@ -30,6 +30,9 @@ type PadClip = {
 /** Routing inside a pad no longer than a straight line plus this, in mm, is already straight: rounding, not a jog. */
 const STRAIGHT_PATH_TOLERANCE_MM = 1e-9
 
+/** Coincident via center matching tolerance in mm for imported or manually placed pcb_via records. */
+const VIA_POSITION_TOLERANCE_MM = 1e-5
+
 /**
  * The route with the copper inside its pads replaced by a straight line from
  * the pad's centre to where the route first leaves the pad, as KiCad's
@@ -227,8 +230,25 @@ function getViaPadOutline({
     outerDiameterMm = db.pcb_via
       .list({ pcb_trace_id: pcbTraceId })
       .find(
-        (pcbVia) => pcbVia.x === via.x && pcbVia.y === via.y,
+        (pcbVia) =>
+          Math.hypot(pcbVia.x - via.x, pcbVia.y - via.y) <=
+          VIA_POSITION_TOLERANCE_MM,
       )?.outer_diameter
+  }
+  if (outerDiameterMm === undefined) {
+    outerDiameterMm = db.pcb_via.list().find((pcbVia) => {
+      if (
+        Math.hypot(pcbVia.x - via.x, pcbVia.y - via.y) >
+        VIA_POSITION_TOLERANCE_MM
+      ) {
+        return false
+      }
+      if (!pcbVia.layers || pcbVia.layers.length === 0) return true
+      return (
+        pcbVia.layers.includes(via.from_layer) &&
+        pcbVia.layers.includes(via.to_layer)
+      )
+    })?.outer_diameter
   }
   if (outerDiameterMm === undefined) return null
   return getCircleOutline({ center: via, diameterMm: outerDiameterMm })
