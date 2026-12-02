@@ -114,10 +114,10 @@ export function getPlatedHoleOutline({
   }
   let ccwRotationDegrees = 0
   if (
-    platedHole.shape === "circular_hole_with_rect_pad" ||
-    platedHole.shape === "rotated_pill_hole_with_rect_pad"
+    "rect_ccw_rotation" in platedHole &&
+    typeof platedHole.rect_ccw_rotation === "number"
   ) {
-    ccwRotationDegrees = platedHole.rect_ccw_rotation ?? 0
+    ccwRotationDegrees = platedHole.rect_ccw_rotation
   }
   return {
     kind: "rounded_rect",
@@ -183,6 +183,7 @@ export function getPadOutlineExitPoint({
   start: Point
   end: Point
 }): Point | null {
+  if (!isInsidePadOutline({ padOutline, point: start })) return null
   if (padOutline.kind === "polygon") {
     return getPolygonExitPoint({ points: padOutline.points, start, end })
   }
@@ -333,6 +334,12 @@ function isOnPolygonEdge({
     const edge = { x: end.x - start.x, y: end.y - start.y }
     const fromStart = { x: point.x - start.x, y: point.y - start.y }
     const edgeLength = Math.hypot(edge.x, edge.y)
+    if (edgeLength === 0) {
+      if (Math.hypot(fromStart.x, fromStart.y) <= POLYGON_EDGE_TOLERANCE_MM) {
+        return true
+      }
+      continue
+    }
     const along = (fromStart.x * edge.x + fromStart.y * edge.y) / edgeLength
     if (along < -POLYGON_EDGE_TOLERANCE_MM) continue
     if (along > edgeLength + POLYGON_EDGE_TOLERANCE_MM) continue
