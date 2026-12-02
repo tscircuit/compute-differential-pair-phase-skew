@@ -7,7 +7,6 @@ import type {
   AnyCircuitElement,
   PcbBoard,
   PcbDifferentialPairPhaseSkew,
-  PcbPort,
   PcbTrace,
   SourceBus,
 } from "circuit-json"
@@ -18,6 +17,7 @@ import { findCoupledRuns } from "./find-coupled-runs"
 import { getPhaseSkewSegments } from "./get-phase-skew-segments"
 import type { LayerChangeBoard } from "./get-layer-change-length"
 import { getPhaseSkewTrack } from "./get-phase-skew-track"
+import { getTraceOutputEnd } from "./get-trace-output-end"
 import { haveOppositeTraceWalkDirections } from "./have-opposite-trace-walk-directions"
 import { reverseWalk, type TraceWalk, walkTrace } from "./walk-trace"
 
@@ -89,11 +89,20 @@ export function getDifferentialPairPhaseSkew({
       positiveTraceId === negativeTraceId
     )
       continue
+    const positiveBoard = boardOwnerMap.get(positiveTrace.pcb_trace_id)
+    const negativeBoard = boardOwnerMap.get(negativeTrace.pcb_trace_id)
+    if (
+      positiveBoard !== undefined &&
+      negativeBoard !== undefined &&
+      positiveBoard.pcb_board_id !== negativeBoard.pcb_board_id
+    ) {
+      continue
+    }
     const pairWalks = walkPair({
       positiveTrace,
       negativeTrace,
       db,
-      board: boardOwnerMap.get(positiveTrace.pcb_trace_id),
+      board: positiveBoard ?? negativeBoard,
     })
     if (pairWalks === null) continue
     const pair = getPairPhaseSkew({
@@ -205,8 +214,8 @@ function walkPair({
   if (positiveWalk === null || negativeWalk === null) return null
   let positive = positiveWalk
   let negative = negativeWalk
-  const positiveOutput = outputEnd({ trace: positiveTrace, db })
-  const negativeOutput = outputEnd({ trace: negativeTrace, db })
+  const positiveOutput = getTraceOutputEnd({ trace: positiveTrace, db })
+  const negativeOutput = getTraceOutputEnd({ trace: negativeTrace, db })
   if (positiveOutput === "end") positive = reverseWalk(positive)
   if (negativeOutput === "end") negative = reverseWalk(negative)
   if (positiveOutput !== null && negativeOutput !== null) {
@@ -254,45 +263,4 @@ function getLayerChangeBoard({
     boardThickness: boardDimensions.data.thickness,
     copperLayerCount: boardDimensions.data.num_layers,
   }
-}
-
-/**
- * Which end of `trace` is connected to an output port (`source_port.is_output`),
- * or null unless exactly one end port is an output.
- */
-function outputEnd({
-  trace,
-  db,
-}: {
-  trace: PcbTrace
-  db: CircuitJsonUtilObjects
-}): "start" | "end" | null {
-  let startPcbPortId: PcbPort["pcb_port_id"] | undefined
-  let endPcbPortId: PcbPort["pcb_port_id"] | undefined
-  for (const point of trace.route) {
-    if (point.route_type !== "wire") continue
-    if (startPcbPortId === undefined) startPcbPortId = point.start_pcb_port_id
-    if (point.end_pcb_port_id !== undefined) {
-      endPcbPortId = point.end_pcb_port_id
-    }
-  }
-  const startIsOutput = isOutputPort({ db, pcbPortId: startPcbPortId })
-  const endIsOutput = isOutputPort({ db, pcbPortId: endPcbPortId })
-  if (startIsOutput === endIsOutput) return null
-  if (startIsOutput) return "start"
-  return "end"
-}
-
-/** True when a PCB port's source port is marked `is_output`. */
-function isOutputPort({
-  db,
-  pcbPortId,
-}: {
-  db: CircuitJsonUtilObjects
-  pcbPortId: PcbPort["pcb_port_id"] | undefined
-}): boolean {
-  if (pcbPortId === undefined) return false
-  const pcbPort = db.pcb_port.get(pcbPortId)
-  if (pcbPort === null) return false
-  return db.source_port.get(pcbPort.source_port_id)?.is_output === true
 }
