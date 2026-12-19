@@ -70,13 +70,19 @@ export function cutRouteTapers({
   return cutRoute
 }
 
-/** A wire point's outgoing taper, or null when it has none. Circuit JSON sets all three taper fields or none. */
+/** A wire point's outgoing taper, or null when it has none or its taper parameters are invalid. */
 function getWireTaper(wire: PcbTraceRoutePointWire): WireTaper | null {
   const { start_width, end_width, width_interpolation_mode } = wire
   if (
     start_width === undefined ||
     end_width === undefined ||
-    width_interpolation_mode === undefined
+    width_interpolation_mode === undefined ||
+    !Number.isFinite(start_width) ||
+    !Number.isFinite(end_width) ||
+    start_width <= 0 ||
+    end_width <= 0 ||
+    (width_interpolation_mode !== "linear" &&
+      width_interpolation_mode !== "quadratic")
   ) {
     return null
   }

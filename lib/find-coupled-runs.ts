@@ -167,13 +167,28 @@ function findRunsAtGap({
    */
   referenceGapMm: number | undefined
 }): CoupledRun[] {
+  if (
+    referenceGapMm !== undefined &&
+    (!Number.isFinite(referenceGapMm) || referenceGapMm < 0)
+  ) {
+    return []
+  }
   const widest = widestStep({ steps: positive.concat(negative) })
   let reach = widest * UNSET_GAP_REACH_WIDTHS
   if (referenceGapMm !== undefined)
     reach = (referenceGapMm + widest) * SPACING_ALLOWANCE
+  if (!Number.isFinite(reach) || reach <= 0) return []
 
   const candidates: CandidateRun[] = []
   for (const pair of findParallelPairs({ positive, negative, reach })) {
+    if (
+      !Number.isFinite(pair.positiveStep.width) ||
+      pair.positiveStep.width <= 0 ||
+      !Number.isFinite(pair.negativeStep.width) ||
+      pair.negativeStep.width <= 0
+    ) {
+      continue
+    }
     let maxOffset = reach
     if (referenceGapMm !== undefined) {
       maxOffset =
@@ -318,10 +333,14 @@ function negativeDistanceAt({
   return pair.negativeStep.startDistance + pair.negativeStep.length * fraction
 }
 
-/** The widest copper among the steps, in mm. */
+/** The widest finite positive copper among the steps, in mm. */
 function widestStep({ steps }: { steps: TraceStep[] }): number {
   let widest = 0
-  for (const step of steps) widest = Math.max(widest, step.width)
+  for (const step of steps) {
+    if (Number.isFinite(step.width) && step.width > 0) {
+      widest = Math.max(widest, step.width)
+    }
+  }
   return widest
 }
 
